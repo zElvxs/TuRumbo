@@ -1,0 +1,160 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Search, Bus } from "lucide-react";
+
+// Prototipo React (Piloto) con simulación de movimiento en tiempo real
+export default function App() {
+  const [destination, setDestination] = useState("");
+  const [results, setResults] = useState([]);
+  const [running, setRunning] = useState(false);
+
+  // Definimos una ruta mock (coordenadas en un sistema local para SVG)
+  const route = [
+    { x: 20, y: 40 },
+    { x: 80, y: 30 },
+    { x: 160, y: 60 },
+    { x: 240, y: 40 },
+    { x: 320, y: 80 },
+    { x: 380, y: 50 },
+  ];
+
+  // Estado de las posiciones de buses simulados
+  const [buses, setBuses] = useState([
+    { id: 1, line: "Z1", desc: "Llega directo a tu destino", eta: "6 min", posIndex: 0 },
+    { id: 2, line: "C2", desc: "Pasa a dos calles de tu destino", eta: "10 min", posIndex: 2 },
+  ]);
+
+  const intervalRef = useRef(null);
+
+  const searchBuses = () => {
+    if (destination.trim() === "") return;
+    // Mostramos las líneas mock
+    setResults(buses);
+  };
+
+  // Inicia o detiene la simulación
+  const toggleSimulation = () => {
+    if (running) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+      setRunning(false);
+      return;
+    }
+
+    setRunning(true);
+    intervalRef.current = setInterval(() => {
+      setBuses((prev) =>
+        prev.map((b) => ({
+          ...b,
+          posIndex: (b.posIndex + 1) % route.length,
+        }))
+      );
+    }, 1000); // cada segundo avanza la posición
+  };
+
+  useEffect(() => {
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, []);
+
+  // Calcula las coordenadas exactas a partir de posIndex
+  const getBusCoordinates = (posIndex) => {
+    const p = route[posIndex];
+    return { cx: p.x, cy: p.y };
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-100 p-6 flex flex-col gap-6">
+      <h1 className="text-3xl font-bold text-center">TuRumbo – Piloto con Simulación</h1>
+
+      <div className="max-w-xl mx-auto bg-white p-4 rounded-2xl shadow">
+        <div className="flex gap-2 items-center">
+          <Search className="text-gray-600" />
+          <input
+            type="text"
+            placeholder="Ingresa tu destino"
+            value={destination}
+            onChange={(e) => setDestination(e.target.value)}
+            className="flex-1 p-2 border rounded-xl"
+          />
+          <button onClick={searchBuses} className="bg-blue-600 text-white px-4 py-2 rounded-xl">
+            Buscar
+          </button>
+        </div>
+        <div className="mt-3 flex gap-2">
+          <button
+            onClick={toggleSimulation}
+            className={`px-4 py-2 rounded-xl ${running ? "bg-red-500 text-white" : "bg-green-600 text-white"}`}>
+            {running ? "Detener simulación" : "Iniciar simulación"}
+          </button>
+          <div className="flex items-center gap-2 text-sm text-gray-600">
+            <Bus />
+            <span>Simulación de posición cada 1s</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white p-4 rounded-2xl shadow">
+          <h2 className="font-bold mb-2">Resultados</h2>
+          {results.length === 0 && <p className="text-sm text-gray-600">No hay resultados. Busca un destino para ver opciones.</p>}
+          {results.map((bus) => {
+            const coords = getBusCoordinates(bus.posIndex);
+            return (
+              <div key={bus.id} className="bg-gray-50 p-3 rounded-lg mb-3 flex gap-3 items-center">
+                <div className="w-12 h-12 rounded-lg bg-blue-50 flex items-center justify-center">
+                  <span className="font-bold">{bus.line}</span>
+                </div>
+                <div>
+                  <div className="font-semibold">Línea {bus.line}</div>
+                  <div className="text-sm text-gray-600">{bus.desc}</div>
+                  <div className="text-xs text-gray-500">ETA estimado: {bus.eta}</div>
+                  <div className="text-xs text-gray-500">Posición índice: {bus.posIndex}</div>
+                  <div className="text-xs text-gray-500">Coordenadas: ({coords.cx}, {coords.cy})</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl shadow">
+          <h2 className="font-bold mb-2">Mapa (simulado)</h2>
+          <div className="w-full h-64 bg-gray-100 rounded-lg flex items-center justify-center p-2">
+            {/* SVG simple que representa la ruta y las marcas de buses */}
+            <svg width="100%" height="100%" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid meet">
+              {/* Ruta (línea) */}
+              <polyline
+                points={route.map((p) => `${p.x},${p.y}`).join(" ")}
+                fill="none"
+                stroke="#93c5fd"
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity="0.9"
+              />
+
+              {/* Paradas (puntos) */}
+              {route.map((p, i) => (
+                <circle key={`stop-${i}`} cx={p.x} cy={p.y} r={4} fill="#2563eb" opacity={0.9} />
+              ))}
+
+              {/* Buses: se representan por círculos que cambian de posición según posIndex */}
+              {buses.map((b) => {
+                const { cx, cy } = getBusCoordinates(b.posIndex);
+                return (
+                  <g key={`bus-${b.id}`}>
+                    <rect x={cx - 10} y={cy - 10} width={20} height={12} rx={3} ry={3} fill="#fb923c" />
+                    <text x={cx} y={cy + 4} textAnchor="middle" fontSize="8" fill="#fff" fontWeight={700}>
+                      {b.line}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">Nota: este mapa es una simulación local para demo. En producción se integraría con un proveedor de mapas y GPS real.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
